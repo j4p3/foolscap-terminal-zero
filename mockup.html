@@ -1,0 +1,1474 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-glitch="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · Teleprinter Zero — Full Native Hermes Desktop</title>
+<link rel="stylesheet" href="./assets/foolscap-base.css">
+<style>
+  /* Direction 04 (Rebuilt): Teleprinter Zero-Chrome — Full Native Hermes Functionality
+     - 0px outer inset, 0px frame radius, 0px permanent left global rail
+     - 26px single-row Unix/Oberon top menu bar with [HERMES ▾] flat overlay dropdown
+     - 180px left session index (folds cleanly to 0px)
+     - Edge-to-edge continuous paper-tape transcript (zero message bubbles)
+     - Full native composer: file attachments + @chips, model + effort picker, mic split-dropdown, slash/run
+     - Toggleable Right Sidebar (316px, folds to 0px): SCREEN / ROUTINES / ITEMS / FILES / TERM
+     - Collapsible native Status Bar: cwd folder, prompt cache status & live age, approval mode, Hermes version */
+
+  .shell {
+    display: grid;
+    grid-template-rows: 26px 1fr auto;
+    height: 100vh; width: 100vw;
+    background: var(--fc-bg);
+    overflow: hidden;
+  }
+
+  /* ── 26px Top Menu Bar ─────────────────────────────────────────────────────── */
+  .menubar {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 26px; padding: 0;
+    background: var(--fc-bg-raised);
+    border-bottom: 1px solid var(--fc-rule-strong);
+    font-family: var(--fc-font-mono); font-size: 11px;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    position: relative; z-index: 30; user-select: none;
+  }
+  .menu-left, .menu-right { display: flex; align-items: center; height: 100%; min-width: 0; }
+
+  .m-btn {
+    height: 100%; padding: 0 9px; border: 0; border-right: 1px solid var(--fc-rule);
+    background: transparent; color: var(--fc-ink-2); font-size: 10.5px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .m-btn:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .m-btn.primary { color: var(--fc-ink); font-weight: 600; padding: 0 11px; }
+  .m-btn[aria-expanded="true"], .m-btn.on {
+    background: var(--fc-ink); color: var(--fc-ink-inverse);
+  }
+  .m-btn-r {
+    height: 100%; padding: 0 9px; border: 0; border-left: 1px solid var(--fc-rule);
+    background: transparent; color: var(--fc-ink-2); font-size: 10.5px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .m-btn-r:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .m-btn-r.on { background: var(--fc-bg-sunken); color: var(--fc-press-spot); font-weight: 600; }
+
+  .m-crumb {
+    padding: 0 10px; color: var(--fc-ink-muted); font-size: 10.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .m-crumb strong { color: var(--fc-ink); font-weight: 600; }
+
+  /* ── Flat Dropdown Menu under [HERMES ▾] ───────────────────────────────────── */
+  .dropdown {
+    position: fixed; top: 26px; left: 0; width: 220px;
+    background: var(--fc-bg-raised);
+    border: 1px solid var(--fc-rule-strong); border-top: 0;
+    box-shadow: 4px 4px 0 0 var(--fc-plate);
+    z-index: 60; display: none; flex-direction: column;
+    font-family: var(--fc-font-mono); font-size: 11px;
+  }
+  .dropdown.open { display: flex; }
+  .dd-sec {
+    padding: 5px 10px 3px; font-size: 9.5px; letter-spacing: 0.14em;
+    color: var(--fc-ink-muted); background: var(--fc-bg);
+    border-bottom: 1px solid var(--fc-rule);
+  }
+  .dd-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 10px; border: 0; border-bottom: 1px solid var(--fc-rule);
+    background: transparent; text-align: left; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--fc-ink);
+  }
+  .dd-item:last-child { border-bottom: 0; }
+  .dd-item:hover { background: var(--fc-highlight); color: var(--fc-highlight-ink); font-weight: 600; }
+
+  /* ── Main 3-Column Tiling Body: Left Index | Tape Stage | Right Panel ─────── */
+  .workspace {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr) 316px;
+    min-height: 0;
+    position: relative;
+  }
+  .workspace.no-left { grid-template-columns: 0px minmax(0, 1fr) 316px; }
+  .workspace.no-right { grid-template-columns: 180px minmax(0, 1fr) 0px; }
+  .workspace.no-left.no-right { grid-template-columns: 0px minmax(0, 1fr) 0px; }
+  .workspace.no-left .index-col { display: none; }
+  .workspace.no-right .right-col { display: none; }
+
+  /* ── 180px Left Session Index ──────────────────────────────────────────────── */
+  .index-col {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--fc-bg);
+    border-right: 1px solid var(--fc-rule-strong);
+    font-family: var(--fc-font-mono);
+  }
+  .idx-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 7px; border-bottom: 1px solid var(--fc-rule);
+    background: var(--fc-bg-raised); font-size: 9.5px; letter-spacing: 0.12em;
+    color: var(--fc-ink-muted);
+  }
+  .idx-filter {
+    padding: 5px 7px; border-bottom: 1px solid var(--fc-rule);
+  }
+  .idx-filter input {
+    width: 100%; background: var(--fc-bg-raised); border: 1px solid var(--fc-rule);
+    padding: 3px 6px; font-size: 10.5px; outline: none; color: var(--fc-ink);
+  }
+  .idx-filter input:focus { border-color: var(--fc-focus); }
+  .index-list { flex: 1; overflow-y: auto; }
+  .idx-row {
+    display: grid; grid-template-columns: 26px 1fr; gap: 4px; align-items: center;
+    width: 100%; padding: 5px 7px; border: 0; border-bottom: 1px solid var(--fc-rule);
+    background: transparent; text-align: left; font-size: 11px; color: var(--fc-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .idx-row:hover { background: var(--fc-bg-raised); color: var(--fc-ink); }
+  .idx-row.active { background: var(--fc-ink); color: var(--fc-ink-inverse); font-weight: 600; }
+  .idx-num { opacity: 0.6; font-size: 10px; }
+  .idx-row.active .idx-num { color: var(--fc-ink-inverse); opacity: 0.72; }
+  .idx-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ── Center: Edge-to-Edge Tape Transcript + Full Native Composer ───────────── */
+  .tape-stage {
+    display: flex; flex-direction: column; min-height: 0; min-width: 0;
+    background: var(--fc-bg);
+  }
+  .tape {
+    flex: 1; overflow-y: auto; padding: 14px 18px 14px;
+  }
+
+  .entry {
+    display: grid; grid-template-columns: 68px minmax(0, 1fr); gap: 14px;
+    width: 100%; padding: 3px 0;
+  }
+  .gutter {
+    font-family: var(--fc-font-mono); font-size: 10px; line-height: 1.5;
+    color: var(--fc-ink-muted); text-align: right;
+    font-variant-numeric: tabular-nums; user-select: none;
+    border-right: 1px solid var(--fc-rule); padding-right: 10px;
+  }
+  .gutter span { display: block; }
+  .gutter .role-usr { color: var(--fc-highlight); font-weight: 600; }
+  [data-theme="light"] .gutter .role-usr { color: var(--fc-warn); }
+  .gutter .role-sys { color: var(--fc-press-spot); font-weight: 600; }
+
+  .entry-body { min-width: 0; }
+  .entry-prompt {
+    font-family: var(--fc-font-mono); font-size: 13px; line-height: 1.55;
+    color: var(--fc-ink); margin: 0; max-width: 82ch;
+  }
+  .entry-prose p {
+    margin: 0 0 9px; font-family: var(--fc-font-text); font-size: 15px; line-height: 1.6;
+    max-width: 78ch;
+  }
+  .entry-prose p:last-child { margin-bottom: 0; }
+  .entry-prose code {
+    font-family: var(--fc-font-mono); font-size: 12px;
+    background: var(--fc-bg-raised); padding: 1px 5px;
+  }
+
+  /* Inline Collapsible Teleprinter Tool Log */
+  .exec-log {
+    margin: 8px 0 10px;
+    font-family: var(--fc-font-mono); font-size: 11px;
+    border: 1px solid var(--fc-rule);
+    background: var(--fc-bg-raised);
+  }
+  .exec-log summary {
+    cursor: pointer; list-style: none; padding: 5px 10px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    color: var(--fc-ink-2);
+  }
+  .exec-log summary:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .exec-log pre {
+    margin: 0; padding: 7px 10px; border-top: 1px dashed var(--fc-rule);
+    overflow-x: auto; color: var(--fc-ink-2); line-height: 1.45;
+  }
+
+  /* ── Hermes Native Syntax-Highlighted Code Block ──────────────────────────── */
+  .hermes-code {
+    margin: 10px 0 12px;
+    border: 1px solid var(--fc-rule-mid);
+    background: var(--fc-bg-raised);
+    font-family: var(--fc-font-mono);
+    font-size: 11.5px;
+  }
+  .hc-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 4px 8px;
+    background: var(--fc-bg-sunken);
+    border-bottom: 1px solid var(--fc-rule);
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--fc-ink-muted);
+  }
+  .hc-bar-left { display: flex; align-items: center; gap: 8px; }
+  .hc-lang { color: var(--fc-press-spot); font-weight: 600; }
+  .hc-copy {
+    border: 1px solid var(--fc-rule-mid); background: var(--fc-bg);
+    color: var(--fc-ink-2); padding: 1px 7px; font-size: 9.5px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .hc-copy:hover { border-color: var(--fc-rule-strong); color: var(--fc-ink); }
+  .hc-body {
+    margin: 0; padding: 8px 0; overflow-x: auto; line-height: 1.55;
+    counter-reset: line;
+  }
+  .hc-line {
+    display: grid; grid-template-columns: 34px 1fr; padding: 0 10px 0 0;
+  }
+  .hc-line:hover { background: var(--fc-bg-sunken); }
+  .hc-ln {
+    text-align: right; padding-right: 10px; margin-right: 10px;
+    border-right: 1px solid var(--fc-rule);
+    color: var(--fc-ink-faint); font-size: 10px; user-select: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .hc-code { white-space: pre; color: var(--fc-ink); }
+  /* Hermes syntax token colors mapped to Foolscap Blueprint (dark) & Paper (light) */
+  .tok-cmt  { color: var(--fc-ink-muted); font-style: italic; }
+  .tok-kw   { color: #C9AFD6; font-weight: 500; }
+  .tok-prop { color: #87CBC4; }
+  .tok-var  { color: #9CB9E3; }
+  .tok-str  { color: #BFC496; }
+  .tok-num  { color: #EACF74; }
+  .tok-fn   { color: #D9A183; }
+  .tok-punc { color: var(--fc-ink-muted); }
+  [data-theme="light"] .tok-kw   { color: #6B3D7A; }
+  [data-theme="light"] .tok-prop { color: #265D56; }
+  [data-theme="light"] .tok-var  { color: #2F576B; }
+  [data-theme="light"] .tok-str  { color: #5F6836; }
+  [data-theme="light"] .tok-num  { color: #8B6512; }
+  [data-theme="light"] .tok-fn   { color: #97482B; }
+
+  /* Full-Width Braided Wave Page Break (clean — no dashed borders) */
+  .page-break {
+    width: 100%; margin: 14px 0; padding: 2px 0;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .page-break .fc-wave { height: 14px; }
+
+  .cursor-blk {
+    display: inline-block; width: 7px; height: 13px; vertical-align: -2px;
+    background: var(--fc-press-spot); margin-left: 4px;
+  }
+
+  /* ── FULL NATIVE HERMES COMPOSER (Zero-Chrome Teleprinter Edition) ─────────── */
+  .composer-dock {
+    border-top: 1px solid var(--fc-rule-strong);
+    background: var(--fc-bg-raised);
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+  .composer-dock:focus-within {
+    box-shadow: inset 0 2px 0 0 var(--fc-focus);
+  }
+
+  /* Attachment chips strip (visible whenever files/refs attached) */
+  .attach-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+    padding: 6px 12px 0;
+    font-family: var(--fc-font-mono); font-size: 10.5px;
+  }
+  .attach-row.empty { display: none; }
+  .attach-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 2px 6px; border: 1px solid var(--fc-rule-mid);
+    background: var(--fc-bg); color: var(--fc-ink-2);
+  }
+  .attach-chip .chip-tag { color: var(--fc-press-spot); font-weight: 600; font-size: 9.5px; }
+  .attach-chip button {
+    border: 0; background: none; padding: 0 2px; color: var(--fc-ink-muted); font-size: 11px; line-height: 1;
+  }
+  .attach-chip button:hover { color: var(--fc-danger); }
+
+  /* Prompt textarea row with crisp inline > that blinks when empty */
+  @keyframes gt-blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0.14; }
+  }
+  .composer-input-row {
+    display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start;
+    padding: 8px 14px 6px 12px;
+  }
+  .prompt-gt {
+    font-family: var(--fc-font-mono); font-size: 14px; font-weight: 600;
+    line-height: 1.45; color: var(--fc-highlight); user-select: none;
+    padding-top: 1px;
+  }
+  .prompt-gt.blink-empty {
+    animation: gt-blink 1.05s steps(1, end) infinite;
+  }
+  [data-theme="light"] .prompt-gt { color: var(--fc-warn); }
+  .composer-input-row textarea {
+    display: block;
+    width: 100%; min-height: 38px; max-height: 120px;
+    border: 0; background: transparent; outline: none; resize: none;
+    font-family: var(--fc-font-mono); font-size: 13px; line-height: 1.5;
+    color: var(--fc-ink); padding: 1px 0;
+  }
+
+  /* Native Composer Control Strip: + | Model+Effort | Mic Dropdown | Send */
+  .composer-controls {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 10px 5px 12px;
+    border-top: 1px solid var(--fc-rule);
+    font-family: var(--fc-font-mono); font-size: 10.5px;
+    gap: 8px;
+  }
+  .cc-left, .cc-right { display: flex; align-items: center; gap: 6px; position: relative; }
+
+  .c-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 24px; padding: 0 8px;
+    border: 1px solid var(--fc-rule-mid); background: var(--fc-bg);
+    color: var(--fc-ink-2); font-size: 10.5px; letter-spacing: 0.05em;
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .c-btn:hover { border-color: var(--fc-rule-strong); color: var(--fc-ink); }
+  .c-btn.plus-btn {
+    width: 26px; padding: 0; font-size: 16px; line-height: 1; font-weight: 500;
+    color: var(--fc-ink);
+  }
+  .c-btn.plus-btn:hover {
+    background: var(--fc-highlight); color: var(--fc-highlight-ink); border-color: var(--fc-highlight);
+  }
+
+  /* Split control (Model + Effort, Mic + Dropdown) */
+  .split-ctrl {
+    display: inline-flex; align-items: stretch; height: 24px;
+    border: 1px solid var(--fc-rule-mid); background: var(--fc-bg);
+  }
+  .split-ctrl button {
+    border: 0; background: transparent; padding: 0 8px;
+    font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase;
+    color: var(--fc-ink); display: inline-flex; align-items: center; gap: 5px;
+    white-space: nowrap;
+  }
+  .split-ctrl button + button {
+    border-left: 1px solid var(--fc-rule); padding: 0 7px; color: var(--fc-ink-muted);
+  }
+  .split-ctrl button:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .split-ctrl .effort-tag { color: var(--fc-highlight); font-weight: 600; }
+  [data-theme="light"] .split-ctrl .effort-tag { color: var(--fc-warn); }
+  .split-ctrl .mic-rec { color: var(--fc-danger); font-weight: 600; }
+
+  /* RUN button: Foolscap 5x7 dot-matrix grid text + always-on individual SVG rippling bars w/ occasional glitch */
+  .send-btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 24px; padding: 0 9px;
+    border: 1px solid var(--fc-ink); background: var(--fc-ink); color: var(--fc-ink-inverse);
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  .send-btn .fc-matrix {
+    color: inherit; font-size: 12.5px;
+  }
+  .send-btn .fc-matrix path { stroke: none; }
+  .send-btn .run-svg {
+    display: block; width: 32px; height: 14px; flex: none; overflow: visible;
+  }
+  .send-btn .run-svg rect {
+    fill: currentColor;
+  }
+  .send-btn:hover, .send-btn:focus-visible {
+    background: var(--fc-highlight); color: var(--fc-highlight-ink); border-color: var(--fc-highlight-ink);
+  }
+
+  /* Popovers anchored above composer controls */
+  .pop-menu {
+    position: absolute; bottom: 34px; left: 0; min-width: 224px;
+    background: var(--fc-bg-raised);
+    border: 1px solid var(--fc-rule-strong);
+    box-shadow: 4px 4px 0 0 var(--fc-plate);
+    z-index: 70; display: none; flex-direction: column;
+    font-family: var(--fc-font-mono); font-size: 10.5px;
+  }
+  .pop-menu.right { left: auto; right: 0; }
+  .pop-menu.open { display: flex; }
+  .pop-hdr {
+    padding: 5px 9px; background: var(--fc-bg); border-bottom: 1px solid var(--fc-rule);
+    font-size: 9.5px; letter-spacing: 0.14em; color: var(--fc-ink-muted); text-transform: uppercase;
+  }
+  .pop-opt {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 6px 9px; border: 0; border-bottom: 1px solid var(--fc-rule);
+    background: transparent; text-align: left; color: var(--fc-ink);
+  }
+  .pop-opt:last-child { border-bottom: 0; }
+  .pop-opt:hover { background: var(--fc-bg-sunken); }
+  .pop-opt.sel { background: var(--fc-highlight); color: var(--fc-highlight-ink); font-weight: 600; }
+
+  /* ── Right Sidebar (316px): SCREEN / ROUTINES / ITEMS / FILES / TERM ──────── */
+  .right-col {
+    display: flex; flex-direction: column; min-height: 0;
+    background: var(--fc-bg-raised);
+    border-left: 1px solid var(--fc-rule-strong);
+    font-family: var(--fc-font-mono);
+  }
+  .r-tabs {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    border-bottom: 1px solid var(--fc-rule-strong);
+    background: var(--fc-bg);
+  }
+  .r-tab {
+    padding: 6px 2px; border: 0; border-right: 1px solid var(--fc-rule);
+    background: transparent; color: var(--fc-ink-muted);
+    font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase;
+    text-align: center;
+  }
+  .r-tab:last-child { border-right: 0; }
+  .r-tab:hover { color: var(--fc-ink); background: var(--fc-bg-raised); }
+  .r-tab.active {
+    background: var(--fc-ink); color: var(--fc-ink-inverse); font-weight: 600;
+  }
+
+  .r-body { flex: 1; overflow-y: auto; padding: 10px; min-height: 0; }
+  .r-pane { display: none; }
+  .r-pane.active { display: block; }
+
+  .r-sec-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 6px; margin-bottom: 8px;
+    border-bottom: 1px solid var(--fc-rule);
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--fc-ink-muted);
+  }
+
+  /* SCREEN tab: live preview card + URL bar */
+  .screen-url {
+    display: grid; grid-template-columns: 1fr auto; border: 1px solid var(--fc-rule-mid);
+    background: var(--fc-bg); margin-bottom: 8px; font-size: 10.5px;
+  }
+  .screen-url span {
+    padding: 4px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--fc-ink-2);
+  }
+  .screen-url button {
+    border: 0; border-left: 1px solid var(--fc-rule); background: transparent;
+    padding: 0 8px; font-size: 12px; color: var(--fc-ink);
+  }
+  .screen-url button:hover { color: var(--fc-ink); background: var(--fc-bg-sunken); }
+
+  .screen-viewport {
+    border: 1px solid var(--fc-rule-strong);
+    background: var(--fc-bg);
+    overflow: hidden;
+  }
+  .screen-plate {
+    position: relative; height: 112px; border-bottom: 1px solid var(--fc-rule);
+    cursor: pointer; overflow: hidden; background: #081720;
+  }
+  .screen-plate img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .screen-plate canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+  .screen-meta {
+    padding: 8px 9px; font-size: 10.5px; line-height: 1.5; color: var(--fc-ink-2);
+  }
+  .screen-meta strong { display: block; color: var(--fc-ink); font-family: var(--fc-font-display); font-size: 15px; margin-bottom: 2px; }
+  .screen-stats {
+    display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--fc-rule);
+    font-size: 10px; color: var(--fc-ink-muted);
+  }
+  .screen-stats div { padding: 5px 8px; border-right: 1px solid var(--fc-rule); }
+  .screen-stats div:last-child { border-right: 0; }
+
+  /* ROUTINES tab */
+  .rtn-row {
+    border: 1px solid var(--fc-rule); background: var(--fc-bg);
+    padding: 7px 8px; margin-bottom: 7px;
+  }
+  .rtn-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px; }
+  .rtn-name { font-size: 11.5px; font-weight: 600; color: var(--fc-ink); }
+  .rtn-sched { font-size: 10px; color: var(--fc-press-spot); }
+  .rtn-meta {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; color: var(--fc-ink-muted); margin-top: 5px;
+    padding-top: 5px; border-top: 1px dotted var(--fc-rule);
+  }
+  .tiny-act {
+    border: 1px solid var(--fc-rule-mid); background: transparent;
+    padding: 1px 6px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--fc-ink);
+  }
+  .tiny-act:hover { background: var(--fc-highlight); color: var(--fc-highlight-ink); border-color: var(--fc-highlight); }
+
+  /* ITEMS (Kanban / Tasks / Artifacts) tab */
+  .item-row {
+    display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: start;
+    padding: 6px 7px; border-bottom: 1px solid var(--fc-rule);
+    background: var(--fc-bg); font-size: 11px;
+    cursor: pointer;
+  }
+  .item-row:hover { background: var(--fc-bg-sunken); }
+  .item-state { font-size: 11px; line-height: 1.3; }
+  .item-state.done { color: var(--fc-ok); }
+  .item-state.run { color: var(--fc-press-spot); }
+  .item-state.todo { color: var(--fc-ink-muted); }
+  .item-title { color: var(--fc-ink); line-height: 1.35; }
+  .item-sub { font-size: 9.5px; color: var(--fc-ink-muted); margin-top: 2px; }
+  .item-id { font-size: 9.5px; color: var(--fc-ink-faint); font-variant-numeric: tabular-nums; }
+
+  /* FILES tab */
+  .file-row {
+    display: flex; justify-content: space-between; padding: 4px 6px;
+    border-bottom: 1px dotted var(--fc-rule); font-size: 11px; color: var(--fc-ink-2);
+  }
+  .file-row:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .file-m { color: var(--fc-warn); font-weight: 600; }
+  .file-a { color: var(--fc-ok); font-weight: 600; }
+
+  /* TERM tab */
+  .term-box {
+    background: var(--fc-bg); border: 1px solid var(--fc-rule);
+    padding: 8px; font-size: 10.5px; line-height: 1.5; color: var(--fc-ink-2);
+    white-space: pre-wrap;
+  }
+
+  /* ── COLLAPSIBLE NATIVE STATUS BAR (Floor of Window) ───────────────────────── */
+  .statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 24px; padding: 0;
+    background: var(--fc-bg-raised);
+    border-top: 1px solid var(--fc-rule-strong);
+    font-family: var(--fc-font-mono); font-size: 10px;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+  .statusbar.collapsed { display: none; }
+  .sb-left, .sb-right { display: flex; align-items: center; height: 100%; min-width: 0; }
+  .sb-item {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 100%; padding: 0 9px;
+    border: 0; border-right: 1px solid var(--fc-rule);
+    background: transparent; color: var(--fc-ink-2); font-size: 10px;
+    white-space: nowrap;
+  }
+  .sb-item:hover { background: var(--fc-bg-sunken); color: var(--fc-ink); }
+  .sb-right .sb-item { border-right: 0; border-left: 1px solid var(--fc-rule); }
+  .sb-dot { width: 6px; height: 6px; display: inline-block; background: var(--fc-ok); }
+  .sb-dot.warn { background: var(--fc-warn); }
+  .sb-dot.danger { background: var(--fc-danger); }
+
+  /* Top-bar restore chip when status bar is collapsed (zero overlap with composer) */
+  .m-btn-r.sb-restore { display: none; color: var(--fc-highlight); font-weight: 600; }
+  [data-theme="light"] .m-btn-r.sb-restore { color: var(--fc-warn); }
+  .m-btn-r.sb-restore.visible { display: inline-flex; }
+
+  /* Half-circle theme icon button */
+  .m-btn-r.icon-btn { padding: 0 9px; gap: 5px; }
+  .theme-icon { display: block; width: 12px; height: 12px; transition: transform 180ms ease; }
+  [data-theme="light"] .theme-icon { transform: rotate(180deg); }
+
+  /* Notifications button & top-right popover */
+  .notif-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 14px; height: 14px; padding: 0 3px;
+    background: var(--fc-highlight); color: var(--fc-highlight-ink);
+    font-size: 9px; font-weight: 700; line-height: 1;
+  }
+  .notif-badge.zero { display: none; }
+
+  .notif-pop {
+    position: fixed; top: 30px; right: 8px; width: 308px;
+    background: var(--fc-bg-raised);
+    border: 1px solid var(--fc-rule-strong);
+    box-shadow: -4px 4px 0 0 var(--fc-plate);
+    z-index: 65; display: none; flex-direction: column;
+    font-family: var(--fc-font-mono); font-size: 10.5px;
+  }
+  .notif-pop.open { display: flex; }
+  .notif-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px; background: var(--fc-bg); border-bottom: 1px solid var(--fc-rule);
+    font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fc-ink-muted);
+  }
+  .notif-hdr button {
+    border: 0; background: transparent; padding: 0; color: var(--fc-press-spot);
+    font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .notif-hdr button:hover { text-decoration: underline; }
+  .notif-list { max-height: 280px; overflow-y: auto; }
+  .notif-row {
+    display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: start;
+    width: 100%; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--fc-rule);
+    background: transparent; text-align: left; color: var(--fc-ink);
+  }
+  .notif-row:last-child { border-bottom: 0; }
+  .notif-row:hover { background: var(--fc-bg-sunken); }
+  .notif-row.read { opacity: 0.74; }
+  .notif-dot {
+    width: 6px; height: 6px; margin-top: 4px; background: var(--fc-highlight);
+  }
+  .notif-row.read .notif-dot { background: transparent; border: 1px solid var(--fc-rule-mid); }
+  .notif-tag { font-size: 9px; letter-spacing: 0.12em; color: var(--fc-press-spot); display: block; margin-bottom: 2px; }
+  .notif-msg { font-size: 11px; line-height: 1.4; color: var(--fc-ink); }
+  .notif-age { font-size: 9.5px; color: var(--fc-ink-muted); font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- 26px Top Menu Bar -->
+  <header class="menubar">
+    <div class="menu-left">
+      <button class="m-btn primary" id="hermesMenuBtn" aria-expanded="false">≡ HERMES ▾</button>
+      <button class="m-btn" id="toggleLeftBtn" title="Fold/Expand Left Chats Sidebar (⌘B)">IDX:180</button>
+      <button class="m-btn" id="newBtn">+NEW</button>
+      <span class="m-crumb" id="activePath"><strong>#47</strong> RESKIN-TELEPRINTER · DEFAULT</span>
+    </div>
+    <div class="menu-right">
+      <button class="m-btn-r sb-restore" id="sbReopenBtn" title="Restore Bottom Status Bar">▴ STATUS</button>
+      <button class="m-btn-r icon-btn" id="themeToggle" title="Toggle Blueprint Dark / Paper Light" aria-label="Toggle Blueprint Dark / Paper Light">
+        <svg class="theme-icon" viewBox="0 0 12 12" aria-hidden="true">
+          <circle cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M6 1 A5 5 0 0 0 6 11 Z" fill="currentColor"/>
+        </svg>
+      </button>
+      <button class="m-btn-r icon-btn" id="notifBtn" aria-expanded="false" title="Notifications">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M6 1.5C4.1 1.5 3 2.8 3 4.6V7.5L1.8 9H10.2L9 7.5V4.6C9 2.8 7.9 1.5 6 1.5Z" stroke="currentColor" stroke-width="1.15"/>
+          <path d="M4.7 9.5C4.9 10.3 5.4 10.7 6 10.7C6.6 10.7 7.1 10.3 7.3 9.5" stroke="currentColor" stroke-width="1.15"/>
+        </svg>
+        <span class="notif-badge" id="notifBadge">2</span>
+      </button>
+      <button class="m-btn-r on" id="toggleRightBtn" title="Fold/Expand Right Sidebar (⌘\)">PANEL:ON</button>
+    </div>
+  </header>
+
+  <!-- Top-Right Notifications Popover -->
+  <section class="notif-pop" id="notifPop" aria-label="Notifications">
+    <div class="notif-hdr">
+      <span id="notifCountText">NOTIFICATIONS · 2 UNREAD</span>
+      <button type="button" id="markAllReadBtn">MARK ALL READ</button>
+    </div>
+    <div class="notif-list" id="notifList">
+      <button type="button" class="notif-row" data-unread="1">
+        <span class="notif-dot"></span>
+        <div>
+          <span class="notif-tag">ROUTINE · CASTLE-TLS-CHECK</span>
+          <div class="notif-msg">Caddy TLS valid (74d left) · foolscap HTTP 200</div>
+        </div>
+        <span class="notif-age">12m</span>
+      </button>
+      <button type="button" class="notif-row" data-unread="1">
+        <span class="notif-dot"></span>
+        <div>
+          <span class="notif-tag">SUBAGENT · TOKEN AUDIT</span>
+          <div class="notif-msg">76/76 Foolscap WCAG contrast pairs verified</div>
+        </div>
+        <span class="notif-age">4m</span>
+      </button>
+      <button type="button" class="notif-row read" data-unread="0">
+        <span class="notif-dot"></span>
+        <div>
+          <span class="notif-tag">SYSTEM · SKIN WATCHER</span>
+          <div class="notif-msg">Hot-reload armed for ~/.hermes/skins/</div>
+        </div>
+        <span class="notif-age">1h</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Flat Overlay Navigation Menu (Replaces 80px Global Rail) -->
+  <nav class="dropdown" id="dropdownMenu" aria-label="Hermes Global Navigation">
+    <div class="dd-sec">DESTINATIONS</div>
+    <button class="dd-item"><span>01 · CHATS</span><span>⌘1</span></button>
+    <button class="dd-item"><span>02 · AGENTS</span><span>⌘2</span></button>
+    <button class="dd-item"><span>03 · ROUTINES</span><span>⌘3</span></button>
+    <button class="dd-item"><span>04 · LIBRARY</span><span>⌘4</span></button>
+    <button class="dd-item"><span>05 · MARKET / PLUGINS</span><span>⌘5</span></button>
+    <div class="dd-sec">SYSTEM</div>
+    <button class="dd-item"><span>MACHINES (LOCAL)</span><span>●</span></button>
+    <button class="dd-item"><span>COMMAND PALETTE</span><span>⌘K</span></button>
+    <button class="dd-item"><span>SETTINGS</span><span>⌘,</span></button>
+  </nav>
+
+  <!-- 3-Column Tiling Workspace -->
+  <div class="workspace" id="workspace">
+    <!-- 180px Left Session Index -->
+    <aside class="index-col">
+      <div class="idx-head">
+        <span>CHATS · 09</span>
+        <span>DEFAULT</span>
+      </div>
+      <div class="idx-filter">
+        <input type="text" id="filterInput" placeholder="/ filter...">
+      </div>
+      <div class="index-list">
+        <button class="idx-row active" data-num="#47" data-name="reskin-teleprinter"><span class="idx-num">#47</span><span class="idx-name">reskin-teleprinter</span></button>
+        <button class="idx-row" data-num="#46" data-name="omarchy-shell-toml"><span class="idx-num">#46</span><span class="idx-name">omarchy-shell-toml</span></button>
+        <button class="idx-row" data-num="#45" data-name="foolscap-press-css"><span class="idx-num">#45</span><span class="idx-name">foolscap-press-css</span></button>
+        <button class="idx-row" data-num="#44" data-name="castle-caddy-tls"><span class="idx-num">#44</span><span class="idx-name">castle-caddy-tls</span></button>
+        <button class="idx-row" data-num="#43" data-name="hyprland-borders"><span class="idx-num">#43</span><span class="idx-name">hyprland-borders</span></button>
+        <button class="idx-row" data-num="#42" data-name="cooper-bt-subset"><span class="idx-num">#42</span><span class="idx-name">cooper-bt-subset</span></button>
+        <button class="idx-row" data-num="#41" data-name="trigger-webhook-fix"><span class="idx-num">#41</span><span class="idx-name">trigger-webhook-fix</span></button>
+        <button class="idx-row" data-num="#40" data-name="zellij-foolscap-kdl"><span class="idx-num">#40</span><span class="idx-name">zellij-foolscap-kdl</span></button>
+        <button class="idx-row" data-num="#39" data-name="waybar-world-clock"><span class="idx-num">#39</span><span class="idx-name">waybar-world-clock</span></button>
+      </div>
+    </aside>
+
+    <!-- Center: Edge-to-Edge Tape Transcript + Full Native Composer -->
+    <main class="tape-stage">
+      <div class="tape" id="tape">
+        <div class="entry">
+          <div class="gutter"><span class="role-usr">USR</span><span>21:04</span><span>T-001</span></div>
+          <div class="entry-body">
+            <p class="entry-prompt">Rebuild Teleprinter Zero keeping full Hermes native controls: file attach, model + effort selector, mic dropdown, collapsible status bar (folder, cache status/age, approval mode, version), and a right sidebar for Screen, Routines, Items, Files &amp; Term.</p>
+          </div>
+        </div>
+
+        <div class="page-break">
+          <span class="fc-matrix">01</span>
+          <svg class="fc-wave"></svg>
+          <span class="fc-register"></span>
+        </div>
+
+        <div class="entry">
+          <div class="gutter"><span class="role-sys">HRM</span><span>21:04</span><span>T-002</span></div>
+          <div class="entry-body entry-prose">
+            <p>All native Hermes Desktop controls are preserved with zero pill or card bloat. The composer keeps file attachment chips (<code>+</code>), split model + reasoning-effort pickers, a split dictate/mic-device dropdown, and a dot-matrix <strong>RUN</strong> trigger with Foolscap's stepping barcode hover.</p>
+
+            <div class="hermes-code">
+              <div class="hc-bar">
+                <div class="hc-bar-left"><span class="hc-lang">CSS</span><span>~/.hermes/skins/foolscap-teleprinter.yaml</span><span>· 8 LINES</span></div>
+                <button type="button" class="hc-copy" onclick="const b=this;b.textContent='COPIED ✓';setTimeout(()=>b.textContent='COPY',1200)">COPY</button>
+              </div>
+              <div class="hc-body" role="region" aria-label="CSS code block">
+                <div class="hc-line"><span class="hc-ln">01</span><span class="hc-code"><span class="tok-cmt">/* Portal shell overrides — 0px radius, 0px rail reserve */</span></span></div>
+                <div class="hc-line"><span class="hc-ln">02</span><span class="hc-code"><span class="tok-kw">:root</span><span class="tok-punc">[</span><span class="tok-prop">data-shell</span><span class="tok-punc">=</span><span class="tok-str">'portal'</span><span class="tok-punc">]</span> <span class="tok-punc">{</span></span></div>
+                <div class="hc-line"><span class="hc-ln">03</span><span class="hc-code">  <span class="tok-var">--portal-rail-reserve</span><span class="tok-punc">:</span> <span class="tok-num">0px</span><span class="tok-punc">;</span></span></div>
+                <div class="hc-line"><span class="hc-ln">04</span><span class="hc-code">  <span class="tok-var">--sessions-pane-width</span><span class="tok-punc">:</span> <span class="tok-num">11.25rem</span><span class="tok-punc">;</span>  <span class="tok-cmt">/* 180px index */</span></span></div>
+                <div class="hc-line"><span class="hc-ln">05</span><span class="hc-code">  <span class="tok-var">--portal-radius-frame</span><span class="tok-punc">:</span> <span class="tok-num">0px</span><span class="tok-punc">;</span></span></div>
+                <div class="hc-line"><span class="hc-ln">06</span><span class="hc-code">  <span class="tok-var">--portal-font-body</span><span class="tok-punc">:</span> <span class="tok-str">"Lora"</span><span class="tok-punc">,</span> <span class="tok-fn">serif</span><span class="tok-punc">;</span></span></div>
+                <div class="hc-line"><span class="hc-ln">07</span><span class="hc-code">  <span class="tok-var">--portal-font-mono</span><span class="tok-punc">:</span> <span class="tok-str">"IBM Plex Mono"</span><span class="tok-punc">,</span> <span class="tok-fn">monospace</span><span class="tok-punc">;</span></span></div>
+                <div class="hc-line"><span class="hc-ln">08</span><span class="hc-code"><span class="tok-punc">}</span></span></div>
+              </div>
+            </div>
+
+            <details class="exec-log">
+              <summary>
+                <span>[EXEC] inspect Portal shell slots: composer · statusbar · tool-panel</span>
+                <span style="color:var(--fc-ok)">OK · 14ms</span>
+              </summary>
+              <pre>COMPOSER:    + (chips) | GEMINI-4-NEON ▾ | HIGH ▾ | MIC ◉ ▾ | RUN
+STATUS BAR:  DIR ~/src/foolscap | CACHE WARM 2m14s | APPROVAL: ASK | v0.9.4
+RIGHT PANEL: SCREEN | ROUTINES | ITEMS | FILES | TERM   (316px, ⌘\ fold)</pre>
+            </details>
+
+            <p>Hover the dot-matrix <strong>RUN</strong> button for the stepping barcode motion, or click <code>HIDE ▾</code> on the bottom status bar — its restore trigger docks cleanly in the top bar without touching the composer.<span class="cursor-blk" aria-hidden="true"></span></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- FULL NATIVE COMPOSER -->
+      <section class="composer-dock" aria-label="Hermes Native Prompt Composer">
+        <!-- Attached files / @refs chip row -->
+        <div class="attach-row" id="attachRow">
+          <span class="attach-chip"><span class="chip-tag">FILE</span><span>shell.toml</span><button type="button" title="Remove" onclick="this.parentElement.remove();syncAttachRow()">×</button></span>
+          <span class="attach-chip"><span class="chip-tag">IMG</span><span>woodland-path.png</span><button type="button" title="Remove" onclick="this.parentElement.remove();syncAttachRow()">×</button></span>
+        </div>
+
+        <!-- Prompt input with inline blinking > when empty -->
+        <div class="composer-input-row">
+          <span class="prompt-gt blink-empty" id="promptGt" aria-hidden="true">&gt;</span>
+          <textarea id="promptInput" rows="2" placeholder="Message Hermes… (@file, /command — Enter to send, Shift+Enter newline)"></textarea>
+        </div>
+
+        <!-- Native control strip -->
+        <div class="composer-controls">
+          <div class="cc-left">
+            <!-- Attach Files button + menu -->
+            <button type="button" class="c-btn plus-btn" id="attachBtn" title="Attach file, diff, or screenshot" aria-label="Attach">+</button>
+            <div class="pop-menu" id="attachMenu">
+              <div class="pop-hdr">ATTACH TO PROMPT</div>
+              <button type="button" class="pop-opt" data-attach-tag="FILE" data-attach-name="foolscap.tokens.json"><span>+ foolscap.tokens.json</span><span>18KB</span></button>
+              <button type="button" class="pop-opt" data-attach-tag="FILE" data-attach-name="foolscap-press.css"><span>+ foolscap-press.css</span><span>9.7KB</span></button>
+              <button type="button" class="pop-opt" data-attach-tag="DIFF" data-attach-name="git:staged-diff"><span>+ Staged Git Diff</span><span>+42/-8</span></button>
+              <button type="button" class="pop-opt" data-attach-tag="SCRN" data-attach-name="desktop-capture.png"><span>+ Capture Screen</span><span>PNG</span></button>
+            </div>
+
+            <!-- Model + Dynamic Effort Split Selector -->
+            <div class="split-ctrl">
+              <button type="button" id="modelBtn" title="Switch model"><span id="modelLabel">GEMINI-4-NEON</span><span>▾</span></button>
+              <button type="button" id="effortBtn" title="Select reasoning effort for current model"><span class="effort-tag" id="effortLabel">HIGH</span><span style="opacity:0.65">▾</span></button>
+            </div>
+            <div class="pop-menu" id="modelMenu" style="left:32px">
+              <div class="pop-hdr">MODEL</div>
+              <button type="button" class="pop-opt sel" data-model="GEMINI-4-NEON"><span>google-ai-ultra / gemini-4-neon</span><span>4 LVLS</span></button>
+              <button type="button" class="pop-opt" data-model="GPT-6.3-ASTRA"><span>openai-codex / gpt-6.3-astra</span><span>4 LVLS</span></button>
+              <button type="button" class="pop-opt" data-model="CLAUDE-SONNET-4"><span>openrouter / claude-sonnet-4</span><span>5 LVLS</span></button>
+              <button type="button" class="pop-opt" data-model="HERMES-4-405B"><span>nous / hermes-4-405b</span><span>3 LVLS</span></button>
+            </div>
+            <div class="pop-menu" id="effortMenu" style="left:156px;min-width:210px"></div>
+          </div>
+
+          <div class="cc-right">
+            <!-- Mic Record + Dropdown Split Control -->
+            <div class="split-ctrl">
+              <button type="button" id="micRecBtn" title="Start/Stop Dictation"><span id="micIcon">◉</span><span id="micLabel">MIC</span></button>
+              <button type="button" id="micDropBtn" title="Voice input & STT settings">▾</button>
+            </div>
+            <div class="pop-menu right" id="micMenu" style="right:96px">
+              <div class="pop-hdr">AUDIO INPUT &amp; STT</div>
+              <button type="button" class="pop-opt sel" data-mic="MV7+"><span>Shure MV7+ USB</span><span>ACTIVE</span></button>
+              <button type="button" class="pop-opt" data-mic="INT"><span>Built-in Array Mic</span><span>48kHz</span></button>
+              <div class="pop-hdr">VOICE MODE</div>
+              <button type="button" class="pop-opt sel" data-stt="LOCAL WHISPER"><span>STT: Local Whisper (base)</span><span>●</span></button>
+              <button type="button" class="pop-opt" data-stt="CHAINED"><span>Voice Chat: Chained</span><span>ON</span></button>
+            </div>
+
+            <button type="button" class="send-btn" id="sendBtn" title="Run prompt (Enter)">
+              <span class="fc-matrix">RUN</span>
+              <svg class="run-svg" id="runSvg" viewBox="0 0 34 14" aria-hidden="true"></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 316px Right Sidebar: SCREEN / ROUTINES / ITEMS / FILES / TERM -->
+    <aside class="right-col" aria-label="Workspace Side Panel">
+      <div class="r-tabs" role="tablist">
+        <button class="r-tab active" data-tab="screen">SCREEN</button>
+        <button class="r-tab" data-tab="routines">ROUTINES</button>
+        <button class="r-tab" data-tab="items">ITEMS</button>
+        <button class="r-tab" data-tab="files">FILES</button>
+        <button class="r-tab" data-tab="term">TERM</button>
+      </div>
+
+      <div class="r-body">
+        <!-- TAB 1: SCREEN (Live Preview / Agent Screen) -->
+        <div class="r-pane active" id="pane-screen">
+          <div class="r-sec-hdr">
+            <span>PREVIEW · SCREEN</span>
+            <span style="color:var(--fc-ok)">● LIVE</span>
+          </div>
+          <div class="screen-url">
+            <span id="screenUrlText">file:///home/jp/sketches/hermes-foolscap/</span>
+            <button type="button" id="screenReloadBtn" title="Re-slice / Refresh Preview">↻</button>
+          </div>
+          <div class="screen-viewport">
+            <div class="screen-plate" id="screenPlate">
+              <img src="./assets/woodland-path.png" alt="Omarchy 8-bit preview surface" style="opacity:1;image-rendering:pixelated">
+            </div>
+            <div class="screen-meta">
+              <strong>Foolscap Specimen &amp; Desktop</strong>
+              Live preview pane docked in Teleprinter Zero. Renders local HTML mockups, localhost dev servers, or captured agent browser sessions.
+            </div>
+            <div class="screen-stats">
+              <div>VIEW: 1360×820</div>
+              <div>ZOOM: 100%</div>
+            </div>
+          </div>
+
+          <div class="r-sec-hdr" style="margin-top:14px">
+            <span>OPEN TABS</span>
+            <span>02</span>
+          </div>
+          <div class="file-row"><span>● 04-teleprinter-zero.html</span><span>LOCAL</span></div>
+          <div class="file-row"><span>○ foolscap.castle.bonner.jp</span><span>HTTPS</span></div>
+        </div>
+
+        <!-- TAB 2: ROUTINES (Cron Jobs / Scheduled Agents) -->
+        <div class="r-pane" id="pane-routines">
+          <div class="r-sec-hdr">
+            <span>ROUTINES · CRON</span>
+            <span>03 ACTIVE</span>
+          </div>
+          <div class="rtn-row">
+            <div class="rtn-top">
+              <span class="rtn-name">morning-briefing</span>
+              <span class="rtn-sched">0 7 * * 1-5</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--fc-ink-2)">Triage Mailspring inbox + calendar prep</div>
+            <div class="rtn-meta">
+              <span style="color:var(--fc-ok)">OK · 14h ago</span>
+              <button type="button" class="tiny-act" onclick="this.textContent='QUEUED'">RUN NOW</button>
+            </div>
+          </div>
+
+          <div class="rtn-row">
+            <div class="rtn-top">
+              <span class="rtn-name">castle-tls-check</span>
+              <span class="rtn-sched">*/30 * * * *</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--fc-ink-2)">Verify Caddy certs &amp; Foolscap HTTP 200</div>
+            <div class="rtn-meta">
+              <span style="color:var(--fc-ok)">OK · 12m ago</span>
+              <button type="button" class="tiny-act" onclick="this.textContent='QUEUED'">RUN NOW</button>
+            </div>
+          </div>
+
+          <div class="rtn-row">
+            <div class="rtn-top">
+              <span class="rtn-name">weekly-git-digest</span>
+              <span class="rtn-sched">0 18 * * 5</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--fc-ink-2)">Summarize commits across ~/src/*</div>
+            <div class="rtn-meta">
+              <span>PAUSED</span>
+              <button type="button" class="tiny-act" onclick="this.textContent='ENABLED'">ENABLE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: ITEMS (Kanban / Tracked Work / Artifacts) -->
+        <div class="r-pane" id="pane-items">
+          <div class="r-sec-hdr">
+            <span>ITEMS · BOARD</span>
+            <span>05 TRACKED</span>
+          </div>
+          <div style="border:1px solid var(--fc-rule)">
+            <div class="item-row" onclick="cycleItem(this)">
+              <span class="item-state run">■</span>
+              <div>
+                <div class="item-title">Build foolscap-teleprinter skin</div>
+                <div class="item-sub">IN PROGRESS · ~/.hermes/skins</div>
+              </div>
+              <span class="item-id">T-104</span>
+            </div>
+            <div class="item-row" onclick="cycleItem(this)">
+              <span class="item-state run">■</span>
+              <div>
+                <div class="item-title">Overlay nav plugin (0px rail)</div>
+                <div class="item-sub">IN PROGRESS · desktop-plugins</div>
+              </div>
+              <span class="item-id">T-105</span>
+            </div>
+            <div class="item-row" onclick="cycleItem(this)">
+              <span class="item-state todo">□</span>
+              <div>
+                <div class="item-title">Wire braided wave turn breaks</div>
+                <div class="item-sub">READY · customCSS + SVG</div>
+              </div>
+              <span class="item-id">T-106</span>
+            </div>
+            <div class="item-row" onclick="cycleItem(this)">
+              <span class="item-state done">✓</span>
+              <div>
+                <div class="item-title">Audit Omarchy foolscap-dark</div>
+                <div class="item-sub">DONE · colors.toml verified</div>
+              </div>
+              <span class="item-id">T-102</span>
+            </div>
+            <div class="item-row" onclick="cycleItem(this)">
+              <span class="item-state done">✓</span>
+              <div>
+                <div class="item-title">Verify Cooper BT + Lora woff2</div>
+                <div class="item-sub">DONE · local assets bundled</div>
+              </div>
+              <span class="item-id">T-101</span>
+            </div>
+          </div>
+          <div style="margin-top:8px;font-size:9.5px;color:var(--fc-ink-muted)">CLICK ANY ITEM TO CYCLE STATE (□ → ■ → ✓)</div>
+        </div>
+
+        <!-- TAB 4: FILES -->
+        <div class="r-pane" id="pane-files">
+          <div class="r-sec-hdr">
+            <span>~/SRC/FOOLSCAP</span>
+            <span>GIT: MAIN</span>
+          </div>
+          <div class="file-row"><span>tokens/foolscap.tokens.json</span><span class="file-m">M</span></div>
+          <div class="file-row"><span>site/assets/foolscap-press.css</span><span class="file-m">M</span></div>
+          <div class="file-row"><span>docs/press/ornament.js</span><span>—</span></div>
+          <div class="file-row"><span>docs/press/proof.js</span><span>—</span></div>
+          <div class="file-row"><span>~/.hermes/skins/foolscap.yaml</span><span class="file-a">A</span></div>
+          <div class="file-row"><span>~/.hermes/desktop-plugins/fc/</span><span class="file-a">A</span></div>
+        </div>
+
+        <!-- TAB 5: TERM -->
+        <div class="r-pane" id="pane-term">
+          <div class="r-sec-hdr">
+            <span>HOST TERMINAL · ZSH</span>
+            <span style="color:var(--fc-ok)">PID 4812</span>
+          </div>
+          <div class="term-box">jp@omarchy ~/src/foolscap (main)
+$ hermes config set display.skin foolscap
+✓ Updated display.skin = foolscap
+✓ Live repaint pushed to desktop (11ms)
+
+$ npm test
+✓ 76/76 token &amp; contrast checks passed
+  paper: 11.54:1  blueprint: 16.01:1
+$ <span class="cursor-blk"></span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- COLLAPSIBLE NATIVE STATUS BAR -->
+  <footer class="statusbar" id="statusBar" aria-label="Hermes Status Bar">
+    <div class="sb-left">
+      <button type="button" class="sb-item" id="sbFolderBtn" title="Click to cycle workspace folder">
+        <span>DIR:</span><strong id="sbFolderVal" style="color:var(--fc-ink)">~/src/foolscap</strong>
+      </button>
+      <button type="button" class="sb-item" id="sbCacheBtn" title="Prompt cache status & age (click to refresh)">
+        <span class="sb-dot" id="sbCacheDot"></span>
+        <span>CACHE: <strong id="sbCacheState" style="color:var(--fc-ok)">WARM</strong> · <span id="sbCacheAge">2m 14s</span> / 5m</span>
+      </button>
+      <button type="button" class="sb-item" id="sbApprovalBtn" title="Click to cycle tool approval mode">
+        <span class="sb-dot warn" id="sbApprovalDot"></span>
+        <span>APPROVAL: <strong id="sbApprovalVal" style="color:var(--fc-warn)">ASK</strong></span>
+      </button>
+    </div>
+    <div class="sb-right">
+      <span class="sb-item">CTX: 31% · 68K</span>
+      <span class="sb-item">HERMES v0.9.4</span>
+      <button type="button" class="sb-item" id="sbCollapseBtn" title="Collapse status bar">HIDE ▾</button>
+    </div>
+  </footer>
+</div>
+
+<script src="./assets/foolscap-kit.js"></script>
+<script>
+  // ── Global Overlay Menu & Top-Right Notifications Popover ───────────────────
+  const menuBtn = document.getElementById('hermesMenuBtn');
+  const dd = document.getElementById('dropdownMenu');
+  const notifBtn = document.getElementById('notifBtn');
+  const notifPop = document.getElementById('notifPop');
+  function closeAllMenus() {
+    dd.classList.remove('open');
+    menuBtn.setAttribute('aria-expanded', 'false');
+    notifPop.classList.remove('open');
+    notifBtn.setAttribute('aria-expanded', 'false');
+    document.querySelectorAll('.pop-menu').forEach(p => p.classList.remove('open'));
+  }
+  menuBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const was = dd.classList.contains('open');
+    closeAllMenus();
+    if (!was) { dd.classList.add('open'); menuBtn.setAttribute('aria-expanded', 'true'); }
+  });
+  notifBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const was = notifPop.classList.contains('open');
+    closeAllMenus();
+    if (!was) { notifPop.classList.add('open'); notifBtn.setAttribute('aria-expanded', 'true'); }
+  });
+  notifPop.addEventListener('click', e => e.stopPropagation());
+
+  function syncNotifCounts() {
+    const unread = document.querySelectorAll('#notifList .notif-row[data-unread="1"]').length;
+    const badge = document.getElementById('notifBadge');
+    badge.textContent = String(unread);
+    badge.classList.toggle('zero', unread === 0);
+    document.getElementById('notifCountText').textContent = `NOTIFICATIONS · ${unread} UNREAD`;
+  }
+  document.querySelectorAll('#notifList .notif-row').forEach(row => {
+    row.addEventListener('click', () => {
+      row.dataset.unread = '0';
+      row.classList.add('read');
+      syncNotifCounts();
+    });
+  });
+  document.getElementById('markAllReadBtn').addEventListener('click', () => {
+    document.querySelectorAll('#notifList .notif-row').forEach(row => {
+      row.dataset.unread = '0';
+      row.classList.add('read');
+    });
+    syncNotifCounts();
+  });
+
+  document.addEventListener('click', closeAllMenus);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAllMenus(); });
+  dd.querySelectorAll('.dd-item').forEach(b => b.addEventListener('click', () => closeAllMenus()));
+
+  // ── Left & Right Sidebar Collapsing ─────────────────────────────────────────
+  const workspace = document.getElementById('workspace');
+  const toggleLeftBtn = document.getElementById('toggleLeftBtn');
+  const toggleRightBtn = document.getElementById('toggleRightBtn');
+
+  toggleLeftBtn.addEventListener('click', () => {
+    const hidden = workspace.classList.toggle('no-left');
+    toggleLeftBtn.textContent = hidden ? 'IDX:0' : 'IDX:180';
+  });
+  toggleRightBtn.addEventListener('click', () => {
+    const hidden = workspace.classList.toggle('no-right');
+    toggleRightBtn.textContent = hidden ? 'PANEL:OFF' : 'PANEL:ON';
+    toggleRightBtn.classList.toggle('on', !hidden);
+  });
+
+  // ── Session Index Switching & Filtering ─────────────────────────────────────
+  document.querySelectorAll('.idx-row').forEach(r => {
+    r.addEventListener('click', () => {
+      document.querySelectorAll('.idx-row').forEach(x => x.classList.remove('active'));
+      r.classList.add('active');
+      document.getElementById('activePath').innerHTML = `<strong>${r.dataset.num}</strong> ${r.dataset.name.toUpperCase()} · DEFAULT`;
+    });
+  });
+  document.getElementById('filterInput').addEventListener('input', e => {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('.idx-row').forEach(r => {
+      r.style.display = r.dataset.name.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+
+  // ── Right Sidebar Tabs ──────────────────────────────────────────────────────
+  document.querySelectorAll('.r-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.r-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.r-pane').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+
+  document.getElementById('screenReloadBtn').addEventListener('click', () => {
+    document.getElementById('screenPlate').click();
+  });
+
+  function cycleItem(row) {
+    const st = row.querySelector('.item-state');
+    const sub = row.querySelector('.item-sub');
+    if (st.classList.contains('todo')) {
+      st.className = 'item-state run'; st.textContent = '■';
+      sub.textContent = sub.textContent.replace(/^[^·]+/, 'IN PROGRESS ');
+    } else if (st.classList.contains('run')) {
+      st.className = 'item-state done'; st.textContent = '✓';
+      sub.textContent = sub.textContent.replace(/^[^·]+/, 'DONE ');
+    } else {
+      st.className = 'item-state todo'; st.textContent = '□';
+      sub.textContent = sub.textContent.replace(/^[^·]+/, 'READY ');
+    }
+  }
+  window.cycleItem = cycleItem;
+
+  // ── Native Composer Controls: Attach, Model+Effort, Mic Dropdown ────────────
+  function wirePop(triggerId, menuId) {
+    const btn = document.getElementById(triggerId);
+    const menu = document.getElementById(menuId);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const was = menu.classList.contains('open');
+      closeAllMenus();
+      if (!was) menu.classList.add('open');
+    });
+    menu.addEventListener('click', e => e.stopPropagation());
+  }
+  wirePop('attachBtn', 'attachMenu');
+  wirePop('modelBtn', 'modelMenu');
+  wirePop('effortBtn', 'effortMenu');
+  wirePop('micDropBtn', 'micMenu');
+
+  const attachRow = document.getElementById('attachRow');
+  function syncAttachRow() {
+    attachRow.classList.toggle('empty', attachRow.children.length === 0);
+  }
+  window.syncAttachRow = syncAttachRow;
+
+  document.querySelectorAll('#attachMenu .pop-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      const chip = document.createElement('span');
+      chip.className = 'attach-chip';
+      chip.innerHTML = `<span class="chip-tag">${opt.dataset.attachTag}</span><span>${opt.dataset.attachName}</span><button type="button" title="Remove">×</button>`;
+      chip.querySelector('button').addEventListener('click', () => { chip.remove(); syncAttachRow(); });
+      attachRow.appendChild(chip);
+      syncAttachRow();
+      closeAllMenus();
+    });
+  });
+
+  // Dynamic per-model reasoning effort dropdown
+  const MODEL_EFFORTS = {
+    'GEMINI-4-NEON': {
+      default: 'HIGH',
+      options: [
+        { id: 'MINIMAL', desc: 'Fastest · minimal thinking' },
+        { id: 'LOW',     desc: 'Light reasoning' },
+        { id: 'MEDIUM',  desc: 'Balanced depth' },
+        { id: 'HIGH',    desc: 'Deep reasoning (default)' }
+      ]
+    },
+    'GPT-6.3-ASTRA': {
+      default: 'MEDIUM',
+      options: [
+        { id: 'LOW',    desc: 'Quick direct answers' },
+        { id: 'MEDIUM', desc: 'Standard coding effort' },
+        { id: 'HIGH',   desc: 'Extended reasoning' },
+        { id: 'XHIGH',  desc: 'Maximum verification budget' }
+      ]
+    },
+    'CLAUDE-SONNET-4': {
+      default: 'HIGH',
+      options: [
+        { id: 'OFF',    desc: 'Direct response, no thinking' },
+        { id: 'LOW',    desc: '2k thinking budget' },
+        { id: 'MEDIUM', desc: '8k thinking budget' },
+        { id: 'HIGH',   desc: '16k thinking budget' },
+        { id: 'MAX',    desc: '32k extended thinking' }
+      ]
+    },
+    'HERMES-4-405B': {
+      default: 'DEEP',
+      options: [
+        { id: 'STANDARD', desc: 'Single-pass inference' },
+        { id: 'DEEP',     desc: 'Structured chain-of-thought' },
+        { id: 'MAX',      desc: 'Full multi-step deliberation' }
+      ]
+    }
+  };
+
+  let currentModel = 'GEMINI-4-NEON';
+  let currentEffort = 'HIGH';
+  const effortLabel = document.getElementById('effortLabel');
+  const effortMenu = document.getElementById('effortMenu');
+
+  function renderEffortMenu() {
+    const spec = MODEL_EFFORTS[currentModel];
+    effortMenu.innerHTML = `<div class="pop-hdr">EFFORT · ${currentModel}</div>` +
+      spec.options.map(o =>
+        `<button type="button" class="pop-opt${o.id === currentEffort ? ' sel' : ''}" data-eff="${o.id}"><span>${o.id}</span><span style="opacity:0.75;font-size:9.5px">${o.desc}</span></button>`
+      ).join('');
+    effortMenu.querySelectorAll('.pop-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentEffort = btn.dataset.eff;
+        effortLabel.textContent = currentEffort;
+        renderEffortMenu();
+        closeAllMenus();
+      });
+    });
+  }
+  renderEffortMenu();
+
+  document.querySelectorAll('#modelMenu .pop-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      document.querySelectorAll('#modelMenu .pop-opt').forEach(o => o.classList.remove('sel'));
+      opt.classList.add('sel');
+      currentModel = opt.dataset.model;
+      currentEffort = MODEL_EFFORTS[currentModel].default;
+      document.getElementById('modelLabel').textContent = currentModel;
+      effortLabel.textContent = currentEffort;
+      renderEffortMenu();
+      closeAllMenus();
+    });
+  });
+
+  let recording = false;
+  const micRecBtn = document.getElementById('micRecBtn');
+  const micIcon = document.getElementById('micIcon');
+  const micLabel = document.getElementById('micLabel');
+  micRecBtn.addEventListener('click', () => {
+    recording = !recording;
+    micIcon.className = recording ? 'mic-rec' : '';
+    micIcon.textContent = recording ? '●' : '◉';
+    micLabel.textContent = recording ? 'REC 0:04' : 'MIC';
+  });
+
+  document.querySelectorAll('#micMenu .pop-opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      if (opt.dataset.mic) {
+        document.querySelectorAll('#micMenu [data-mic]').forEach(o => o.classList.remove('sel'));
+        opt.classList.add('sel');
+        micLabel.textContent = opt.dataset.mic;
+      } else if (opt.dataset.stt) {
+        document.querySelectorAll('#micMenu [data-stt]').forEach(o => o.classList.remove('sel'));
+        opt.classList.add('sel');
+      }
+      closeAllMenus();
+    });
+  });
+
+  // ── Prompt > Blink When Empty + Live Interactive Prompt Submission ──────────
+  let turnNum = 2;
+  const tape = document.getElementById('tape');
+  const promptInput = document.getElementById('promptInput');
+  const promptGt = document.getElementById('promptGt');
+
+  function syncPromptBlink() {
+    promptGt.classList.toggle('blink-empty', promptInput.value.length === 0);
+  }
+  promptInput.addEventListener('input', syncPromptBlink);
+  syncPromptBlink();
+
+  function sendPrompt() {
+    const txt = promptInput.value.trim();
+    if (!txt) return;
+    turnNum += 1;
+    const pNum = String(turnNum - 1).padStart(2, '0');
+    const tNum = 'T-' + String(turnNum).padStart(3, '0');
+    const now = new Date();
+    const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+
+    const br = document.createElement('div');
+    br.className = 'page-break';
+    br.innerHTML = `<span class="fc-matrix">${pNum}</span><svg class="fc-wave"></svg><span class="fc-register"></span>`;
+
+    const usr = document.createElement('div');
+    usr.className = 'entry';
+    usr.innerHTML = `<div class="gutter"><span class="role-usr">USR</span><span>${hm}</span><span>${tNum}</span></div><div class="entry-body"><p class="entry-prompt"></p></div>`;
+    usr.querySelector('.entry-prompt').textContent = txt;
+
+    tape.append(br, usr);
+    promptInput.value = '';
+    syncPromptBlink();
+    fcKit.scan();
+    tape.scrollTop = tape.scrollHeight;
+  }
+
+  document.getElementById('sendBtn').addEventListener('click', sendPrompt);
+  promptInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPrompt(); }
+  });
+
+  // ── RUN Button: Individual SVG Lines Rippling Smoothly w/ Occasional Glitch ─
+  (function initRunBars() {
+    const svg = document.getElementById('runSvg');
+    const sendBtn = document.getElementById('sendBtn');
+    if (!svg) return;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    // 11 individual bars with Foolscap barcode-inspired varying widths
+    const spec = [
+      { x: 0,  w: 1.4 }, { x: 3.0, w: 2.2 }, { x: 6.8, w: 1.2 },
+      { x: 9.6, w: 2.6 }, { x: 13.8, w: 1.3 }, { x: 16.6, w: 1.8 },
+      { x: 20.0, w: 1.1 }, { x: 22.6, w: 2.4 }, { x: 26.6, w: 1.4 },
+      { x: 29.4, w: 1.9 }, { x: 32.6, w: 1.2 }
+    ];
+    const bars = spec.map(s => {
+      const r = document.createElementNS(svgNS, 'rect');
+      r.setAttribute('x', s.x);
+      r.setAttribute('width', s.w);
+      r.setAttribute('y', '2');
+      r.setAttribute('height', '10');
+      svg.appendChild(r);
+      return { el: r, baseX: s.x, baseW: s.w };
+    });
+
+    let hovered = false;
+    sendBtn.addEventListener('pointerenter', () => { hovered = true; });
+    sendBtn.addEventListener('pointerleave', () => { hovered = false; });
+
+    let nextGlitchAt = performance.now() + 2800;
+    let glitchUntil = 0;
+    let glitchIndices = [];
+    let glitchOffsets = [];
+    let phase = 0;
+    let last = performance.now();
+
+    function frame(now) {
+      const dt = Math.min(64, now - last) / 1000;
+      last = now;
+      // Smooth, slow ripple (slightly brisker on hover)
+      phase += dt * (hovered ? 3.2 : 1.75);
+
+      // Schedule an occasional brief glitch (~130ms every 3.5–6.0s)
+      if (now >= nextGlitchAt) {
+        glitchUntil = now + 135;
+        nextGlitchAt = now + 3400 + Math.random() * 2800;
+        const a = Math.floor(Math.random() * bars.length);
+        const b = (a + 2 + Math.floor(Math.random() * 4)) % bars.length;
+        glitchIndices = [a, b];
+        glitchOffsets = [(Math.random() > 0.5 ? 1.4 : -1.4), (Math.random() > 0.5 ? -1.2 : 1.2)];
+      }
+      const inGlitch = now < glitchUntil;
+
+      bars.forEach((bar, i) => {
+        // Gentle traveling harmonic ripple across individual lines
+        const w1 = Math.sin(phase - i * 0.52);
+        const w2 = Math.cos(phase * 0.63 + i * 0.37) * 0.32;
+        const norm = Math.max(0, Math.min(1, 0.5 + 0.36 * w1 + 0.14 * w2));
+        let h = 4.2 + norm * 8.6;
+        let x = bar.baseX;
+        let op = 0.52 + norm * 0.48;
+        let fill = '';
+
+        const gPos = inGlitch ? glitchIndices.indexOf(i) : -1;
+        if (gPos !== -1) {
+          x += glitchOffsets[gPos];
+          h = gPos === 0 ? 13.4 : 2.8;
+          op = 1;
+          fill = gPos === 0 ? 'var(--fc-press-spot)' : 'var(--fc-press-edge)';
+        }
+
+        const y = (14 - h) * 0.5;
+        bar.el.setAttribute('x', x.toFixed(2));
+        bar.el.setAttribute('y', y.toFixed(2));
+        bar.el.setAttribute('height', h.toFixed(2));
+        bar.el.setAttribute('opacity', op.toFixed(2));
+        if (fill) bar.el.style.fill = fill;
+        else bar.el.style.fill = '';
+      });
+
+      requestAnimationFrame(frame);
+    }
+
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      frame(performance.now());
+      requestAnimationFrame(frame);
+    } else {
+      bars.forEach((bar, i) => {
+        const h = 5 + ((i * 3) % 7);
+        bar.el.setAttribute('y', ((14 - h) / 2).toFixed(1));
+        bar.el.setAttribute('height', h);
+      });
+    }
+  })();
+
+  // ── Collapsible Status Bar + Live Cache Age + Approval Cycle ───────────────
+  const statusBar = document.getElementById('statusBar');
+  const sbReopenBtn = document.getElementById('sbReopenBtn');
+  document.getElementById('sbCollapseBtn').addEventListener('click', () => {
+    statusBar.classList.add('collapsed');
+    sbReopenBtn.classList.add('visible');
+  });
+  sbReopenBtn.addEventListener('click', () => {
+    statusBar.classList.remove('collapsed');
+    sbReopenBtn.classList.remove('visible');
+  });
+
+  const DIRS = ['~/src/foolscap', '~/src/omarchy-foolscap', '~/.hermes/skins'];
+  let dirIdx = 0;
+  document.getElementById('sbFolderBtn').addEventListener('click', () => {
+    dirIdx = (dirIdx + 1) % DIRS.length;
+    document.getElementById('sbFolderVal').textContent = DIRS[dirIdx];
+  });
+
+  let cacheSec = 134;
+  const sbCacheAge = document.getElementById('sbCacheAge');
+  const sbCacheState = document.getElementById('sbCacheState');
+  const sbCacheDot = document.getElementById('sbCacheDot');
+  setInterval(() => {
+    cacheSec += 1;
+    const m = Math.floor(cacheSec / 60), s = cacheSec % 60;
+    sbCacheAge.textContent = `${m}m ${String(s).padStart(2, '0')}s`;
+    if (cacheSec >= 300) {
+      sbCacheState.textContent = 'COLD';
+      sbCacheState.style.color = 'var(--fc-ink-muted)';
+      sbCacheDot.className = 'sb-dot warn';
+    }
+  }, 1000);
+  document.getElementById('sbCacheBtn').addEventListener('click', () => {
+    cacheSec = 0;
+    sbCacheAge.textContent = '0m 00s';
+    sbCacheState.textContent = 'WARM';
+    sbCacheState.style.color = 'var(--fc-ok)';
+    sbCacheDot.className = 'sb-dot';
+  });
+
+  const APPROVALS = [
+    { label: 'ASK', color: 'var(--fc-warn)', dot: 'sb-dot warn' },
+    { label: 'AUTO-READ', color: 'var(--fc-ok)', dot: 'sb-dot' },
+    { label: 'YOLO', color: 'var(--fc-danger)', dot: 'sb-dot danger' },
+    { label: 'STRICT', color: 'var(--fc-press-spot)', dot: 'sb-dot' }
+  ];
+  let appIdx = 0;
+  document.getElementById('sbApprovalBtn').addEventListener('click', () => {
+    appIdx = (appIdx + 1) % APPROVALS.length;
+    const a = APPROVALS[appIdx];
+    const v = document.getElementById('sbApprovalVal');
+    v.textContent = a.label;
+    v.style.color = a.color;
+    document.getElementById('sbApprovalDot').className = a.dot;
+  });
+
+  // ── Theme Toggle (half-circle icon; grit/glitch permanently off) ────────────
+  document.documentElement.dataset.glitch = 'off';
+  window.addEventListener('message', () => { document.documentElement.dataset.glitch = 'off'; });
+  const themeToggle = document.getElementById('themeToggle');
+  themeToggle.addEventListener('click', () => {
+    fcKit.toggleTheme();
+  });
+</script>
+</body>
+</html>
