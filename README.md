@@ -2,6 +2,20 @@
 
 A minimal, typography-forward **Hermes Desktop** plugin and dual-mode theme (**Blueprint Dark** `#081720` / **Paper Light** `#F6F0E1`) inspired by the [Foolscap](https://github.com/j4p3/foolscap) design system and Omarchy.
 
+## Screenshots
+
+| Blueprint Dark | Paper Light |
+| --- | --- |
+| ![Blueprint Dark multi-turn transcript with braided SVG wave break](screenshots/blueprint-dark.png) | ![Paper Light mode](screenshots/paper-light.png) |
+
+| Composer Typing & Dot-Matrix `RUN` | Expandable Overlay Nav Drawer |
+| --- | --- |
+| ![Expanded composer with aligned + / > and 11-bar waveform RUN](screenshots/typing-run.png) | ![Collapsible top-left overlay drawer](screenshots/overlay-nav.png) |
+
+| Native HUD Mode (`Mod+Shift+H`) |
+| --- |
+| ![Foolscap Teleprinter Zero HUD mode with Blueprint Dark transcript band](screenshots/hud-mode.png) |
+
 ## Highlights
 - **Zero-inset, `0px`-radius Teleprinter shell:** Permanent left nav rail collapsed to an expandable overlay drawer (`≡ HERMES ▾` or `Mod+\``), compact `232px` hairline session index, unboxed flush-left ochre-ruled user prompts, `Lora` serif assistant prose, offline embedded `IBM Plex Mono` UI chrome, borderless inline code chips, and `0px` syntax-highlighted code/diff blocks.
 - **Full-bleed bottom-pinned composer:** Pinned flush above the bottom status bar regardless of scrollback state, matched bold monospace `+` & blinking `>` prompt (`#EACF74` dark / `#96321F` light, dead-on vertical alignment when expanded), and dot-matrix `RUN` with an 11-bar rippling SVG waveform.
